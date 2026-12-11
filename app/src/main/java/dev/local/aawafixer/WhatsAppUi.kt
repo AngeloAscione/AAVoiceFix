@@ -81,6 +81,21 @@ object WhatsAppUiParser {
     fun isPauseLabel(label: String?): Boolean =
         label != null && PAUSE.containsMatchIn(label)
 
+    /** Riga che contiene una nota vocale: unico punto da cui nasce un play. */
+    fun isVoiceRowId(viewId: String?): Boolean =
+        viewId != null &&
+            (viewId.contains("conversation_row_voice_note") ||
+                viewId.contains("audio_root_layout"))
+
+    /**
+     * Comandi del compositore: microfono, invio testo e invio della
+     * registrazione. Un click qui non deve mai essere trattato come play.
+     */
+    fun isComposerActionId(viewId: String?): Boolean {
+        val id = viewId?.substringAfterLast('/') ?: return false
+        return id == "draft_send_v2" || id == "send" || id == "voice_note_btn"
+    }
+
     fun hasVoiceContext(nodes: List<UiNode>): Boolean = nodes.any { node ->
         val label = node.label.orEmpty()
         VOICE.containsMatchIn(label) ||

@@ -1,7 +1,9 @@
 package dev.local.aawafixer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WhatsAppUiParserTest {
@@ -262,5 +264,21 @@ class WhatsAppUiParserTest {
 
         assertEquals(65, result.durationSeconds)
         assertNull(result.clockMinutes)
+    }
+
+    @Test
+    fun classifiesVoiceRowsAndComposerActions() {
+        assertTrue(WhatsAppUiParser.isVoiceRowId("com.whatsapp:id/conversation_row_voice_note"))
+        assertTrue(WhatsAppUiParser.isVoiceRowId("com.whatsapp:id/audio_root_layout"))
+        assertFalse(WhatsAppUiParser.isVoiceRowId("com.whatsapp:id/conversation_row_text"))
+        assertFalse(WhatsAppUiParser.isVoiceRowId(null))
+
+        // Pulsanti reali osservati sul device: invio registrazione (Button)
+        // e invio testo (ImageButton). Il microfono avvia la registrazione.
+        assertTrue(WhatsAppUiParser.isComposerActionId("com.whatsapp:id/draft_send_v2"))
+        assertTrue(WhatsAppUiParser.isComposerActionId("com.whatsapp:id/send"))
+        assertTrue(WhatsAppUiParser.isComposerActionId("com.whatsapp:id/voice_note_btn"))
+        assertFalse(WhatsAppUiParser.isComposerActionId("com.whatsapp:id/control_btn"))
+        assertFalse(WhatsAppUiParser.isComposerActionId(null))
     }
 }

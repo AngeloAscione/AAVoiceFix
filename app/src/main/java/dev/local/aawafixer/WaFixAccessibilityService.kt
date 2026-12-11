@@ -130,12 +130,25 @@ class WaFixAccessibilityService : AccessibilityService() {
             Log.d(AppConfig.TAG, "click iniettato ignorato")
             return
         }
-        if (!monitor.isConnected) {
-            Log.d(AppConfig.TAG, "click ignorato: Android Auto non connesso")
-            return
-        }
         if (source == null) {
             Log.w(AppConfig.TAG, "click senza source: nodo non ispezionabile")
+            return
+        }
+        // Invio testo / invio registrazione / microfono: mai un play. Un
+        // vocale appena inviato puo' generare un OPEN: va ignorato.
+        if (isComposerActionClick(source)) {
+            suppressAutoUntil = SystemClock.uptimeMillis() + AUTO_OPEN_SUPPRESS_MS
+            autoToken.incrementAndGet()
+            openWatcher.clearPending()
+            Log.d(AppConfig.TAG, "click invio/registrazione ignorato")
+            return
+        }
+        if (!isInsideVoiceRow(source)) {
+            Log.d(AppConfig.TAG, "click fuori da una nota vocale ignorato")
+            return
+        }
+        if (!monitor.isConnected) {
+            Log.d(AppConfig.TAG, "click ignorato: Android Auto non connesso")
             return
         }
 
@@ -417,35 +430,46 @@ class WaFixAccessibilityService : AccessibilityService() {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        var fallback: AccessibilityNodeInfo? = null
         while (queue.isNotEmpty() && visited < MAX_SEARCH_NODES) {
             val node = queue.removeFirst()
             visited++
             val label = node.contentDescription?.toString() ?: node.text?.toString()
             if (node.viewIdResourceName?.endsWith("/control_btn") == true &&
-                WhatsAppUiParser.isPauseLabel(label)
+                WhatsAppUiParser.isPauseLabel(label) &&
+                isInsideVoiceRow(node)
             ) {
-                if (isInsideVoiceRow(node)) return node
-                if (fallback == null) fallback = node
+                return node
             }
             for (index in 0 until node.childCount) {
                 node.getChild(index)?.let { queue.add(it) }
             }
         }
-        return fallback
+        return null
     }
 
-    private fun isInsideVoiceRow(node: AccessibilityNodeInfo): Boolean {
-        var parent = node.parent
+    private fun isInsideVoiceRow(node: AccessibilityNodeInfo): Boolean =
+        findVoiceRow(node) != null
+
+    private fun findVoiceRow(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
         var depth = 0
-        while (parent != null && depth < 8) {
-            val viewId = parent.viewIdResourceName.orEmpty()
-            if (viewId.contains("conversation_row_voice_note") ||
-                viewId.contains("audio_root_layout")
-            ) {
+        while (current != null && depth < MAX_ANCESTOR_DEPTH) {
+            if (WhatsAppUiParser.isVoiceRowId(current.viewIdResourceName)) return current
+            current = current.parent
+            depth++
+        }
+        return null
+    }
+
+    /** Il click e' su un comando del compositore (microfono o invio). */
+    private fun isComposerActionClick(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth < 4) {
+            if (WhatsAppUiParser.isComposerActionId(current.viewIdResourceName)) {
                 return true
             }
-            parent = parent.parent
+            current = current.parent
             depth++
         }
         return false
@@ -493,7 +517,7 @@ class WaFixAccessibilityService : AccessibilityService() {
             return null
         }
 
-        var current: AccessibilityNodeInfo? = source
+        var current: AccessibilityNodeInfo? = findVoiceRow(source)
         var depth = 0
         var best: Bubble? = null
         var bestScore = -1
@@ -547,23 +571,14 @@ class WaFixAccessibilityService : AccessibilityService() {
 
     /** Il click puo' arrivare sul pulsante, su un suo figlio o sul fumetto. */
     private fun findPlayReference(source: AccessibilityNodeInfo): PlayReference? {
-        var current: AccessibilityNodeInfo? = source
-        var depth = 0
-        while (current != null && depth <= MAX_PLAY_SEARCH_DEPTH) {
-            val flat = flatten(current)
-            val node = flat.nodes.firstOrNull(WhatsAppUiParser::isPlayNode)
-            if (node != null) {
-                return PlayReference(
-                    viewId = node.viewId,
-                    className = node.className,
-                    bounds = Rect(node.left, node.top, node.right, node.bottom),
-                )
-            }
-            current = current.parent
-            depth++
-            if (current?.packageName?.toString() != AppConfig.WHATSAPP_PACKAGE) break
-        }
-        return null
+        val row = findVoiceRow(source) ?: return null
+        val flat = flatten(row)
+        val node = flat.nodes.firstOrNull(WhatsAppUiParser::isPlayNode) ?: return null
+        return PlayReference(
+            viewId = node.viewId,
+            className = node.className,
+            bounds = Rect(node.left, node.top, node.right, node.bottom),
+        )
     }
 
     private fun samePlayNode(node: UiNode, reference: PlayReference): Boolean {
@@ -661,7 +676,6 @@ class WaFixAccessibilityService : AccessibilityService() {
         private const val AUTO_OPEN_SUPPRESS_MS = 2_000L
         private const val SUPPRESS_WINDOW_MS = 1_500L
         private const val MAX_ANCESTOR_DEPTH = 9
-        private const val MAX_PLAY_SEARCH_DEPTH = 4
         private const val MAX_NODES = 300
         private const val MAX_NODE_DEPTH = 12
         private const val MAX_SEARCH_NODES = 600

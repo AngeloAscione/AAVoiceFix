@@ -55,9 +55,13 @@ unità nativa: nessun polling, nessun servizio in background aggiuntivo.
    AndroidX ufficiale. Nessun evento viene processato se il tipo è
    `CONNECTION_TYPE_NOT_CONNECTED`.
 2. **Click**: solo eventi `TYPE_VIEW_CLICKED` del package `com.whatsapp`, con
-   `packageNames` già filtrato nel config XML.
-3. **Fumetto**: dal nodo cliccato si risale fino a 9 livelli; il sottoalbero
-   viene appiattito in `UiNode` e il parser puro cerca la durata e l'orario.
+   `packageNames` già filtrato nel config XML. Il click deve stare **dentro
+   una riga vocale** (`conversation_row_voice_note` / `audio_root_layout`):
+   microfono (`voice_note_btn`), invio testo (`send`) e invio registrazione
+   (`draft_send_v2`) sono ignorati, e l'auto-advance viene sospeso per 2 s.
+3. **Fumetto**: dalla riga vocale cliccata si risale fino a 9 livelli; il
+   sottoalbero viene appiattito in `UiNode` e il parser puro cerca la durata
+   e l'orario.
    WhatsApp 2.26.41.77 (Pixel 8, Android 17) espone questa struttura:
 
    | viewId | Ruolo |
@@ -266,6 +270,8 @@ Se un vocale resta muto, il log indica quale fase è fallita:
 | `vocale durata=… ora=…` | metadati estratti dal fumetto |
 | `nessun .opus per durata=… ora=…` | nessun file compatibile: nessun audio |
 | `click iniettato ignorato` | finestra di soppressione, normale |
+| `click invio/registrazione ignorato` | click su microfono/invio: nessun playback |
+| `click fuori da una nota vocale ignorato` | click su altre parti della chat |
 | `impossibile mettere in pausa il player nativo` | nodo WhatsApp cambiato |
 | `fumetto vocale non riconosciuto` | parser da calibrare su un nuovo layout |
 

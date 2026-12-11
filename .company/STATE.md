@@ -1,21 +1,23 @@
 # Stato del progetto — AndroidAutoWaFixer
 
-> Aggiornato: 2026-10-29. **Questo è il primo file da leggere in una
+> Aggiornato: 2026-12-11. **Questo è il primo file da leggere in una
 > sessione nuova.** Descrive dove siamo, cosa è aperto e cosa serve per
 > ripartire. Va aggiornato dal Tech Lead alla fine di ogni ciclo significativo.
 
 ## Dove siamo
 
-v1.2.2 verificata su Pixel 8 (Android 17) con WhatsApp 2.26.41.77 e Desktop Head
-Unit via ADB: il file vocale viene individuato **per percorso esatto** tramite
-FileObserver, il player nativo viene messo in pausa e il file viene riprodotto
-su `USAGE_MEDIA`. Verificati anche switch immediato tra vocali e auto-advance.
-Il CEO ha confermato che l'audio funziona anche tramite DHU e che il flusso
-completo (click, stop, switch, auto-advance, nuove note in arrivo) funziona
-in modo perfetto sul campo.
+v1.2.3 (fix invio vocale) verificata su Pixel 8 (Android 17) con WhatsApp
+2.26.41.77 (test del servizio con override debug: DHU reale non disponibile
+via ADB wireless): il file vocale viene individuato **per percorso esatto**
+tramite FileObserver, il player nativo viene messo in pausa e il file viene
+riprodotto su `USAGE_MEDIA`. Verificati switch immediato tra vocali e
+auto-advance.
+Il CEO ha confermato che il flusso completo funziona in modo perfetto sul
+campo (click, stop, switch, auto-advance, nuove note in arrivo).
 
 La release **v1.2.2** è pubblicata su GitHub con APK firmato:
 <https://github.com/AngeloAscione/AAVoiceFix/releases/tag/v1.2.2>.
+La **v1.2.3** è pronta localmente (APK firmato) ma non ancora pubblicata.
 
 ## Board
 
@@ -36,6 +38,10 @@ campo; il Tech Lead ha implementato e calibrato direttamente.
   il player e non genera `OPEN`) usano `match cache`.
 - Click durante il playback: stesso vocale → stop; vocale diverso → switch
   immediato con un solo click.
+- Invio di un vocale: i click su microfono (`voice_note_btn`), invio testo
+  (`send`) e invio registrazione (`draft_send_v2`) sono ignorati; l'auto-advance
+  è sospeso 2 s e gli `OPEN` del file in uscita non avviano playback. Gli altri
+  vocali in schermata restano fermi.
 - Nessuna interruzione da `OPEN`: se stiamo già riproducendo, un nuovo file
   aperto da WhatsApp (download o nota in arrivo) viene ignorato e l'eventuale
   player nativo messo in pausa. Il nuovo vocale parte solo con un click.
@@ -69,9 +75,12 @@ campo; il Tech Lead ha implementato e calibrato direttamente.
 | Auto-advance mentre il nostro player suona | ferma il precedente e riproduce il nuovo |
 | `OPEN` di un vocale scaricato, senza playback nativo | **ignorato** (nessun audio) |
 | `OPEN` di un nuovo vocale durante il nostro playback | **ignorato**: la traccia corrente continua; pausa nativa |
+| Invio vocale con altri vocali in schermata | click `voice_note_btn`/`draft_send_v2` ignorati, **nessuna riproduzione** |
+| Invio durante il playback | `click invio/registrazione ignorato`; la traccia corrente continua; `OPEN` in uscita ignorato |
+| Click su `control_btn` | accettato dal row check, poi gate `Android Auto non connesso` |
 | Player nativo durante il nostro playback | tutte le `control_btn` su `Riproduci` |
-| Audio udibile via DHU | **ok, confermato dal CEO** |
-| `./gradlew :app:assembleRelease` + `apksigner verify` | ok: APK release firmato, `minSdk 35`, versione 1.2 |
+| Audio udibile via DHU | **ok, confermato dal CEO** (DHU via USB) |
+| `./gradlew :app:assembleRelease` + `apksigner verify` | ok: APK release firmato, `minSdk 35`, versione 1.2.3 |
 | GitHub Release v1.2.2 | asset `app-release.apk` identico al locale (SHA-256 `e5bd77c7…ff1a4`) |
 
 ## Difetti noti / rischi aperti
@@ -147,23 +156,27 @@ Nessuna.
   preservando i servizi esistenti: usare `scripts/adb-setup.sh`.
 - **Non** usare `am force-stop` sull'app: Android disabilita il servizio di
   accessibilità; rilanciare lo script.
-- DHU: il Pixel è collegato via ADB e `CarConnection` riporta `type=2`
-  (projection). Utile per test funzionali, non acustici.
+- DHU: richiede il collegamento **USB**. Con il solo ADB wireless il telefono
+  riporta `connected=false`/`sink_power=true` e la proiezione fallisce con
+  `USB_ISSUE_CHARGE_ONLY_DETECTED`/`PROJECTION_NOT_STARTED`. Per i test del
+  servizio senza auto si può usare un override debug, poi va rimosso.
 - Il telefono ha ~286 cartelle settimanali in `WhatsApp Voice Notes`.
 
 ## Prossimo passo
 
-Release **v1.2.2** pubblicata; nessun lavoro aperto. Manutenzione solo se
-WhatsApp cambia layout/label:
+Provare il fix **v1.2.3** inviando un vocale da una chat con altri vocali
+visibili, su auto reale (o DHU via USB); deve comparire
+`click invio/registrazione ignorato` e non deve partire alcun audio. Se ok,
+tag + release **v1.2.3** con lo stesso keystore. Log:
 
 ```bash
 adb logcat -s AAWaFixer
 ```
 
-Attesi `OPEN catturato`/`match cache`, `pausa del player nativo inviata`,
+Attesi anche `OPEN catturato`/`match cache`, `pausa del player nativo inviata`,
 `auto ignorato: …` per i download, `vocale terminato`. Per calibrare un nuovo
 layout aggiornare il fixture `app/src/test/resources/whatsapp_voice_note_row.xml`,
-poi bump versione + tag + release con lo stesso keystore.
+poi bump versione + tag + release.
 
 ## Come riprendere in una sessione nuova
 
